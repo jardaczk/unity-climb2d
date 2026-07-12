@@ -1,0 +1,34 @@
+{
+  "name": "eu.demondragon.climb2d",
+  "version": "1.0.0",
+  "displayName": "Demondragon Climb2D",
+  "description": "2D climbing system for Unity: rigid climb paths (ladders, trunks, poles) built on SpriteShape, physics-driven segmented paths (ropes, chains), chain bridges, an editor-time chain generator and a reusable climb traversal helper.",
+  "unity": "6000.0",
+  "type": "library",
+  "keywords": [
+    "2d",
+    "climbing",
+    "ladder",
+    "rope",
+    "chain",
+    "bridge",
+    "spline"
+  ],
+  "author": {
+    "name": "DemonDragon",
+    "url": "https://github.com/jardaczk"
+  },
+  "dependencies": {
+    "com.unity.splines": "2.8.4",
+    "com.unity.2d.spriteshape": "14.0.1",
+    "com.unity.mathematics": "1.3.3",
+    "com.unity.modules.physics2d": "1.0.0"
+  },
+  "samples": [
+    {
+      "displayName": "Climb Demo",
+      "description": "Prefabs, sprites and a SpriteShape profile for ladders, ropes and chain bridges.",
+      "path": "Samples~/ClimbDemo"
+    }
+  ]
+}

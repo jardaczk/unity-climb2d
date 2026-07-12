@@ -1,0 +1,23 @@
+{
+	"name": "eu.demondragon.climb2d.tests",
+	"rootNamespace": "DemonDragon.Climb2D.Tests",
+	"references": [
+		"eu.demondragon.climb2d.runtime",
+		"UnityEngine.TestRunner",
+		"UnityEditor.TestRunner"
+	],
+	"includePlatforms": [
+		"Editor"
+	],
+	"excludePlatforms": [],
+	"allowUnsafeCode": false,
+	"overrideReferences": true,
+	"precompiledReferences": [
+		"nunit.framework.dll",
+		"UnityEngine.TestRunner.dll"
+	],
+	"autoReferenced": false,
+	"defineConstraints": [],
+	"versionDefines": [],
+	"noEngineReferences": false
+}
