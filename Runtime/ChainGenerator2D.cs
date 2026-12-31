@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.Serialization;
 using UnityEngine.Splines;
+using Unity.Mathematics;
 #if UNITY_EDITOR
 using UnityEditor;
 #endif
@@ -23,6 +24,8 @@ namespace DemonDragon.Climb2D
 		public Rigidbody2D startAnchor;
 		[FormerlySerializedAs("endBridge")]
 		public Rigidbody2D endAnchor;
+		[Tooltip("Optional anchors along the chain: each is pinned to the spline's inner knot nearest to it, and the chain runs on as one climb path. Each needs a HingeJoint2D, like endAnchor. Knots without an anchor only bend the spline (a sag between two eyes).")]
+		public Rigidbody2D[] midAnchors = new Rigidbody2D[0];
 
 		[Header("Align to Spline")]
 		public bool autoAlignSegments = true;
@@ -81,14 +84,32 @@ namespace DemonDragon.Climb2D
 				endAnchor.transform.position = transform.position + (Vector3)spline.EvaluatePosition(1);
 
 			Rigidbody2D rb = startAnchor;
-			while (splinePosT < 1f)
+			var pins = PinnedKnots(spline);
+			int pinned = pins.Count;
+			for (int span = 0; span <= pinned; span++)
 			{
-				float previousT = splinePosT;
-				rb = AttachNewSegment(rb).attachedRigidbody;
-				if (splinePosT <= previousT || segmentCount > maxSegments)
+				// A span runs to the next pinned knot, the last one to the end of the spline.
+				float spanEndT = span < pinned ? spline.ConvertIndexUnit(pins[span].knot, PathIndexUnit.Knot, PathIndexUnit.Normalized) : 1f;
+				Vector3 spanEnd = transform.position + (Vector3)spline.EvaluatePosition(spanEndT);
+				while (splinePosT < spanEndT)
 				{
-					Debug.LogError($"ChainGenerator2D: generation aborted on '{name}' - segment makes no progress along spline (check segment prefab anchor) or segment limit {maxSegments} exceeded.", this);
-					break;
+					// The rest of a span shorter than half a link is left to the anchor's hinge.
+					if (span < pinned && Vector2.Distance(rb.transform.position, spanEnd) < SegmentLength() * 0.5f) break;
+					float previousT = splinePosT;
+					rb = AttachNewSegment(rb, spanEndT).attachedRigidbody;
+					if (splinePosT <= previousT || segmentCount > maxSegments)
+					{
+						Debug.LogError($"ChainGenerator2D: generation aborted on '{name}' - segment makes no progress along spline (check segment prefab anchor) or segment limit {maxSegments} exceeded.", this);
+						return;
+					}
+				}
+				if (span < pinned)
+				{
+					var anchor = pins[span].anchor;
+					anchor.transform.position = spanEnd;
+					anchor.GetComponent<HingeJoint2D>().connectedBody = rb;
+					rb = anchor;
+					splinePosT = spanEndT;
 				}
 			}
 
@@ -96,7 +117,30 @@ namespace DemonDragon.Climb2D
 				endAnchor.GetComponent<HingeJoint2D>().connectedBody = rb; // ukotveni posledniho clanku ke statickemu HingeJointu v endAnchor
 		}
 
-		HingeJoint2D AttachNewSegment(Rigidbody2D parent)
+		// Each mid anchor goes to the inner knot nearest to it; ordered along the spline.
+		System.Collections.Generic.List<(int knot, Rigidbody2D anchor)> PinnedKnots(Spline spline)
+		{
+			var pins = new System.Collections.Generic.List<(int knot, Rigidbody2D anchor)>();
+			if (midAnchors == null || spline.Count < 3) return pins;
+			foreach (var anchor in midAnchors)
+			{
+				if (anchor == null) continue;
+				int best = -1; float bestD = float.PositiveInfinity;
+				for (int k = 1; k < spline.Count - 1; k++)
+				{
+					if (pins.Exists(p => p.knot == k)) continue;
+					float d = Vector2.Distance(anchor.transform.position, transform.position + (Vector3)(float3)spline[k].Position);
+					if (d < bestD) { bestD = d; best = k; }
+				}
+				if (best >= 0) pins.Add((best, anchor));
+			}
+			pins.Sort((a, b) => a.knot.CompareTo(b.knot));
+			return pins;
+		}
+
+		float SegmentLength() => segmentPrefabs[segmentCount % segmentPrefabs.Length].GetComponent<HingeJoint2D>().anchor.magnitude;
+
+		HingeJoint2D AttachNewSegment(Rigidbody2D parent, float limitT = 1f)
 		{
 			Spline spline = splineContainer.Spline;
 			var segment = CreateSegment();
@@ -104,6 +148,7 @@ namespace DemonDragon.Climb2D
 			segment.transform.parent = transform;
 			float segmentLength = segment.anchor.magnitude;
 			spline.GetPointAtLinearDistance(splinePosT, segmentLength, out float nextPointT);
+			nextPointT = Mathf.Min(nextPointT, limitT);
 			segment.transform.position = transform.position + (Vector3)spline.EvaluatePosition(nextPointT);
 			AlignSegment(segment, parent.transform);
 			ApplyBreaking(segment);
@@ -135,8 +180,10 @@ namespace DemonDragon.Climb2D
 		void AlignSegment(HingeJoint2D segment, Transform parent)
 		{
 			if (!autoAlignSegments) return;
-			segment.transform.LookAt(parent);
-			segment.transform.Rotate(0, 90, 0); // kompenzace rotace do 2D
+			// Jen rotace kolem Z: 3D LookAt otoci clanek retezu vedouciho doleva o 180 kolem Y,
+			// takze kresba a 2D kloub ukazuji opacne a retez se rozpadne.
+			Vector2 d = segment.transform.position - parent.position;
+			segment.transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg);
 		}
 
 		void ApplySorting(HingeJoint2D segment)
@@ -163,8 +210,16 @@ namespace DemonDragon.Climb2D
 			{
 				if (startAnchor != null && segment.gameObject == startAnchor.gameObject) continue;
 				if (endAnchor != null && segment.gameObject == endAnchor.gameObject) continue;
+				if (IsMidAnchor(segment.gameObject)) continue;
 				DestroySegment(segment.gameObject);
 			}
+		}
+
+		bool IsMidAnchor(GameObject go)
+		{
+			if (midAnchors == null) return false;
+			foreach (var a in midAnchors) if (a != null && a.gameObject == go) return true;
+			return false;
 		}
 
 		void DestroySegment(GameObject segment)

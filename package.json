@@ -1,6 +1,6 @@
 {
   "name": "eu.demondragon.climb2d",
-  "version": "1.0.0",
+  "version": "1.0.3",
   "displayName": "Demondragon Climb2D",
   "description": "2D climbing system for Unity: rigid climb paths (ladders, trunks, poles) built on SpriteShape, physics-driven segmented paths (ropes, chains), chain bridges, an editor-time chain generator and a reusable climb traversal helper.",
   "unity": "6000.0",

@@ -99,6 +99,8 @@ namespace DemonDragon.Climb2D
 		public static bool CanGrab(IClimbPath2D path, Vector3 point)
 		{
 			if (path == null) return false;
+			// A path switched off (a chain still lashed up) can't be grabbed; the colliders stay for the swing.
+			if (path is Behaviour behaviour && !behaviour.isActiveAndEnabled) return false;
 			path.Activate();
 			path.GetNearestPoint(point, out _, out float nearestT);
 			return nearestT > path.StartLimit && nearestT < path.EndLimit;
